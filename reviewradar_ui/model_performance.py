@@ -10,6 +10,21 @@ import numpy as np
 
 from .components import metric_card, section_rule
 
+# Design system colors matching CSS variables from components.py
+# These values must stay in sync with the :root variables in inject_product_styles()
+RR_BG = "#0D1117"
+RR_PANEL = "#161B22"
+RR_BORDER = "#30363D"
+RR_BORDER_STRONG = "#484F58"
+RR_TEXT = "#E6EDF3"
+RR_TEXT_SECONDARY = "#8B949E"
+RR_TEXT_TERTIARY = "#6E7681"
+RR_ACCENT = "#58A6FF"
+RR_ACCENT_HOVER = "#79C0FF"
+RR_SUCCESS = "#3FB950"
+RR_WARNING = "#D29922"
+RR_CRITICAL = "#F85149"
+
 
 def _generate_mock_pr_curve() -> tuple[list[float], list[float]]:
     """Generate mock Precision-Recall curve data."""
@@ -88,26 +103,26 @@ def render_model_performance_page() -> None:
             y=precision,
             mode='lines+markers',
             name='PR Curve',
-            line=dict(color='#58A6FF', width=2),
-            marker=dict(size=6, color='#58A6FF'),
+            line=dict(color=RR_ACCENT, width=2),
+            marker=dict(size=6, color=RR_ACCENT),
             fill='tozeroy',
             fillcolor='rgba(88, 166, 255, 0.1)',
         ))
 
         fig_pr.update_layout(
-            plot_bgcolor='#0D1117',
-            paper_bgcolor='#0D1117',
-            font=dict(family='Inter, sans-serif', color='#E6EDF3', size=12),
+            plot_bgcolor=RR_BG,
+            paper_bgcolor=RR_BG,
+            font=dict(family='Inter, sans-serif', color=RR_TEXT, size=12),
             xaxis=dict(
                 title='Recall',
-                gridcolor='#30363D',
-                zerolinecolor='#30363D',
+                gridcolor=RR_BORDER,
+                zerolinecolor=RR_BORDER,
                 range=[0, 1],
             ),
             yaxis=dict(
                 title='Precision',
-                gridcolor='#30363D',
-                zerolinecolor='#30363D',
+                gridcolor=RR_BORDER,
+                zerolinecolor=RR_BORDER,
                 range=[0, 1.05],
             ),
             margin=dict(l=50, r=30, t=30, b=50),
@@ -135,34 +150,34 @@ def render_model_performance_page() -> None:
             z=cm,
             x=labels,
             y=labels,
-            colorscale=[[0, '#161B22'], [0.5, '#58A6FF'], [1, '#79C0FF']],
+            colorscale=[[0, RR_PANEL], [0.5, RR_ACCENT], [1, RR_ACCENT_HOVER]],
             showscale=True,
             colorbar=dict(
                 thickness=15,
                 len=0.7,
-                bgcolor='#161B22',
-                tickfont=dict(color='#8B949E', size=10),
+                bgcolor=RR_PANEL,
+                tickfont=dict(color=RR_TEXT_SECONDARY, size=10),
             ),
             text=cm,
             texttemplate='%{text}',
-            textfont=dict(color='#E6EDF3', size=11),
+            textfont=dict(color=RR_TEXT, size=11),
             hoverongaps=False,
         ))
 
         fig_cm.update_layout(
-            plot_bgcolor='#0D1117',
-            paper_bgcolor='#0D1117',
-            font=dict(family='Inter, sans-serif', color='#E6EDF3', size=12),
+            plot_bgcolor=RR_BG,
+            paper_bgcolor=RR_BG,
+            font=dict(family='Inter, sans-serif', color=RR_TEXT, size=12),
             xaxis=dict(
                 title='Predicted',
-                gridcolor='#30363D',
-                zerolinecolor='#30363D',
+                gridcolor=RR_BORDER,
+                zerolinecolor=RR_BORDER,
                 side='bottom',
             ),
             yaxis=dict(
                 title='Actual',
-                gridcolor='#30363D',
-                zerolinecolor='#30363D',
+                gridcolor=RR_BORDER,
+                zerolinecolor=RR_BORDER,
                 autorange='reversed',
             ),
             margin=dict(l=60, r=50, t=30, b=50),
