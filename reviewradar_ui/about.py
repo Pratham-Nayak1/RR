@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import streamlit as st
 
-from .components import section_rule, pill
+from .components import section_rule
 
 
 def render_about_page() -> None:
