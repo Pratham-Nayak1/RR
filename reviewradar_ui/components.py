@@ -67,6 +67,14 @@ def inject_product_styles() -> None:
   --rr-success: #3FB950;
   --rr-warning: #D29922;
 
+  /* Semantic muted (for backgrounds/borders with opacity) */
+  --rr-success-muted: rgba(63, 185, 80, 0.15);
+  --rr-warning-muted: rgba(210, 153, 34, 0.15);
+
+  /* Semantic icon background opacity variants */
+  --rr-success-icon-bg: rgba(63, 185, 80, 0.2);
+  --rr-warning-icon-bg: rgba(210, 153, 34, 0.2);
+
   /* Verification pills */
   --rr-verified: #3FB950;
   --rr-unverified: #F0883E;
@@ -225,7 +233,7 @@ a:hover {
 .rr-logo-icon {
   width: 32px;
   height: 32px;
-  background: linear-gradient(135deg, var(--rr-accent), #A371F7);
+  background: linear-gradient(135deg, var(--rr-accent), var(--rr-low));
   border-radius: var(--rr-radius-md);
   display: flex;
   align-items: center;
@@ -427,15 +435,15 @@ a:hover {
 }
 
 .rr-mode-pill.demo {
-  background: rgba(210, 153, 34, 0.15);
+  background: var(--rr-warning-muted);
   color: var(--rr-warning);
-  border: 1px solid rgba(210, 153, 34, 0.3);
+  border: 1px solid var(--rr-warning-muted);
 }
 
 .rr-mode-pill.live {
-  background: rgba(63, 185, 80, 0.15);
+  background: var(--rr-success-muted);
   color: var(--rr-success);
-  border: 1px solid rgba(63, 185, 80, 0.3);
+  border: 1px solid var(--rr-success-muted);
 }
 
 /* Metric Card */
@@ -642,7 +650,7 @@ a:hover {
 }
 
 .rr-finding-detail-code {
-  background: #0D1117;
+  background: var(--rr-bg);
   border: 1px solid var(--rr-border);
   border-radius: var(--rr-radius-md);
   padding: var(--rr-space-3);
@@ -760,22 +768,22 @@ a:hover {
 }
 
 .rr-notice.demo {
-  background: rgba(210, 153, 34, 0.1);
-  border: 1px solid rgba(210, 153, 34, 0.3);
+  background: var(--rr-warning-muted);
+  border: 1px solid var(--rr-warning-muted);
 }
 
 .rr-notice.demo .rr-notice-icon {
-  background: rgba(210, 153, 34, 0.2);
+  background: var(--rr-warning-icon-bg);
   color: var(--rr-warning);
 }
 
 .rr-notice.live {
-  background: rgba(63, 185, 80, 0.1);
-  border: 1px solid rgba(63, 185, 80, 0.3);
+  background: var(--rr-success-muted);
+  border: 1px solid var(--rr-success-muted);
 }
 
 .rr-notice.live .rr-notice-icon {
-  background: rgba(63, 185, 80, 0.2);
+  background: var(--rr-success-icon-bg);
   color: var(--rr-success);
 }
 
@@ -1173,7 +1181,7 @@ def finding_row(finding: Any, on_click: Callable[[], None]) -> None:
         display_path = "..." + display_path[-37:]
 
     row_html = f"""
-    <div class="rr-finding-row" onclick="this.dispatchEvent(new CustomEvent('rr-click', {{detail: {{id: '{id(finding)}'}}}}))">
+    <div class="rr-finding-row">
         <div class="rr-finding-severity">{severity_pill}</div>
         <div class="rr-finding-title">{escape(title)}</div>
         <div class="rr-finding-category">{escape(category)}</div>
@@ -1293,7 +1301,7 @@ def empty_state(
     """
     action_html = ""
     if action and action.get("label"):
-        action_html = f'<button class="rr-empty-state-action" onclick="this.dispatchEvent(new CustomEvent(\'rr-action\', {{detail: \'{action["label"]}\'}}))">{escape(action["label"])}</button>'
+        action_html = f'<button class="rr-empty-state-action">{escape(action["label"])}</button>'
 
     st.markdown(
         f"""
@@ -1309,7 +1317,7 @@ def empty_state(
 
     # Handle action button click
     if action and action.get("callback"):
-        if st.button("", key=f"empty_action_{title}", use_container_width=True):
+        if st.button("", key=f"empty_action_{id(action)}", use_container_width=True):
             action["callback"]()
 
 
