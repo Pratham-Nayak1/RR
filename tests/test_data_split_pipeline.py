@@ -40,7 +40,7 @@ def test_temporal_splits_are_disjoint_and_chronological() -> None:
         {
             "commit_id": ["a", "b", "c"],
             "buggy": [False, True, False],
-            "author_date": (dates.view("int64") // 10**9).astype(int),
+            "author_date": (dates.view("int64") // 10**6).astype(int),  # microseconds to seconds
         }
     )
     splits = make_temporal_splits(frame)

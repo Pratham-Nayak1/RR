@@ -34,7 +34,8 @@ def compute_git_blob_sha(raw_bytes: bytes) -> str:
     if not isinstance(raw_bytes, bytes):
         raise TypeError("raw_bytes must be bytes")
     header = f"blob {len(raw_bytes)}\0".encode("ascii")
-    return hashlib.sha1(header + raw_bytes).hexdigest()
+    # Git blob identity uses SHA-1 per the Git specification; not used for security
+    return hashlib.sha1(header + raw_bytes, usedforsecurity=False).hexdigest()
 
 
 def verify_blob_identity(raw_bytes: bytes, retrieval_sha: str | None) -> BlobIdentity:

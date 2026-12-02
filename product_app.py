@@ -32,7 +32,7 @@ from reviewradar_ui.demo_lab import render_demo_lab_page
 from reviewradar_ui.about import render_about_page
 
 
-NAV_ITEMS = ["Overview", "Analyze Changes", "Model Performance", "Demo Lab", "About"]
+NAV_ITEMS = ["Overview", "Analyze Changes", "Model Performance", "Demo Lab", "About", "Settings"]
 DEMO_MODE = "DEMO"
 LIVE_MODE = "LIVE"
 

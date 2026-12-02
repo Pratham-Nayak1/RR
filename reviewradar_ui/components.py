@@ -2,9 +2,59 @@
 
 from __future__ import annotations
 
+import re
 import streamlit as st
 from html import escape
 from typing import Callable, Any
+from urllib.parse import urlparse
+
+
+# =============================================================================
+# URL VALIDATION
+# =============================================================================
+
+# Allow only https://github.com or https://www.github.com with optional :443 port
+GITHUB_URL_PATTERN = re.compile(
+    r"^https://(?:www\.)?github\.com(?::443)?(?:/[\w.-]+){1,2}(?:/[^/]+)*/?$"
+)
+
+def safe_github_url(value: str | None) -> str | None:
+    """Validate and sanitize a GitHub URL.
+
+    Only allows https://github.com/... URLs with valid paths.
+    Rejects HTTP, non-GitHub domains, credentials, fragments, non-standard ports, and malformed URLs.
+
+    Args:
+        value: URL string to validate
+
+    Returns:
+        The original URL if valid, None otherwise
+    """
+    if not value or not isinstance(value, str):
+        return None
+    value = value.strip()
+    if not value:
+        return None
+    if not GITHUB_URL_PATTERN.match(value):
+        return None
+    try:
+        parsed = urlparse(value)
+        if parsed.scheme != "https":
+            return None
+        # Check netloc without port
+        netloc = parsed.netloc.split(":")[0].lower()
+        if netloc not in ("github.com", "www.github.com"):
+            return None
+        # Only allow standard port 443 or no port
+        if parsed.port and parsed.port != 443:
+            return None
+        if parsed.username or parsed.password:
+            return None
+        if parsed.fragment:
+            return None
+        return value
+    except Exception:
+        return None
 
 # =============================================================================
 # PILL KINDS MAPPING (Spec 7.2)
@@ -41,6 +91,7 @@ def inject_product_styles() -> None:
    CSS VARIABLES (Spec Section 5 - 52 variables)
    ============================================================================= */
 :root {
+  color-scheme: dark;
   /* Base */
   --rr-bg: #0D1117;
   --rr-panel: #161B22;
@@ -266,7 +317,7 @@ a:hover {
   font-size: var(--rr-text-sm);
   font-weight: 500;
   cursor: pointer;
-  transition: all var(--rr-transition-fast);
+  transition: background-color var(--rr-transition-fast), color var(--rr-transition-fast), border-color var(--rr-transition-fast);
   border: none;
   background: transparent;
   width: 100%;
@@ -359,7 +410,7 @@ a:hover {
   font-size: var(--rr-text-sm);
   font-weight: 500;
   border-radius: var(--rr-radius-md);
-  transition: all var(--rr-transition-fast);
+  transition: background-color var(--rr-transition-fast), color var(--rr-transition-fast), border-color var(--rr-transition-fast);
   text-decoration: none;
 }
 
@@ -452,7 +503,7 @@ a:hover {
   border: 1px solid var(--rr-border);
   border-radius: var(--rr-radius-lg);
   padding: var(--rr-space-5);
-  transition: all var(--rr-transition-base);
+  transition: background-color var(--rr-transition-base), border-color var(--rr-transition-base);
 }
 
 .rr-metric-card:hover {
@@ -541,7 +592,7 @@ a:hover {
   background: var(--rr-panel);
   border: 1px solid var(--rr-border);
   border-radius: var(--rr-radius-md);
-  transition: all var(--rr-transition-fast);
+  transition: background-color var(--rr-transition-fast), border-color var(--rr-transition-fast);
   cursor: pointer;
 }
 
@@ -731,11 +782,20 @@ a:hover {
   border-radius: var(--rr-radius-md);
   border: none;
   cursor: pointer;
-  transition: all var(--rr-transition-fast);
+  transition: background-color var(--rr-transition-fast), color var(--rr-transition-fast), border-color var(--rr-transition-fast);
 }
 
 .rr-empty-state-action:hover {
   background: var(--rr-accent-hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* Section Rule */
@@ -821,7 +881,7 @@ div[data-testid="stButton"] > button {
   font-size: var(--rr-text-sm) !important;
   font-weight: 500 !important;
   padding: var(--rr-space-2) var(--rr-space-4) !important;
-  transition: all var(--rr-transition-fast) !important;
+  transition: background-color var(--rr-transition-fast), color var(--rr-transition-fast), border-color var(--rr-transition-fast) !important;
 }
 
 div[data-testid="stButton"] > button:hover {
@@ -1042,15 +1102,8 @@ def render_sidebar(
         if selected_mode != data_mode:
             on_mode_change(selected_mode)
 
-        # Settings link
-        st.markdown(
-            """
-            <a href="#" class="rr-settings-link" onclick="return false;">
-                ⚙️  Settings
-            </a>
-            """,
-            unsafe_allow_html=True,
-        )
+        if st.button("⚙️  Settings", key="sidebar_settings_link", use_container_width=True):
+            on_nav_change("Settings")
 
 
 def render_page_header(
@@ -1162,7 +1215,7 @@ def finding_row(finding: Any, on_click: Callable[[], None]) -> None:
     severity = getattr(finding, "severity", "info")
     title = getattr(finding, "title", "Unknown")
     category = getattr(finding, "category", "general")
-    file_path = getattr(finding, "file_path", "")
+    file_path = getattr(finding, "file_path", getattr(finding, "path", ""))
 
     # Severity pill
     severity_map = {
@@ -1171,6 +1224,7 @@ def finding_row(finding: Any, on_click: Callable[[], None]) -> None:
         "medium": "medium",
         "low": "low",
         "info": "info",
+        "informational": "info",
     }
     severity_kind = severity_map.get(severity.lower(), "default")
     severity_pill = pill(severity.capitalize(), severity_kind)
@@ -1204,15 +1258,21 @@ def finding_detail(finding: Any) -> None:
     severity = getattr(finding, "severity", "info")
     title = getattr(finding, "title", "Unknown")
     category = getattr(finding, "category", "general")
-    file_path = getattr(finding, "file_path", "")
-    line_number = getattr(finding, "line_number", None)
+    file_path = getattr(finding, "file_path", getattr(finding, "path", ""))
+    line_number = getattr(finding, "line_number", getattr(finding, "lines", None))
     evidence = getattr(finding, "evidence", "")
     explanation = getattr(finding, "explanation", "")
     impact = getattr(finding, "impact", "")
-    fix = getattr(finding, "fix", "")
-    test = getattr(finding, "test", "")
+    fix = getattr(finding, "fix", getattr(finding, "suggested_fix", ""))
+    test = getattr(finding, "test", getattr(finding, "suggested_test", ""))
     source = getattr(finding, "source", "Static Analysis")
-    verified = getattr(finding, "verified", False)
+    verification_raw = getattr(finding, "verified", getattr(finding, "verification", "Unverified"))
+    if isinstance(verification_raw, bool):
+        is_verified = verification_raw
+        ver_text = "Verified" if is_verified else "Unverified"
+    else:
+        ver_text = str(verification_raw)
+        is_verified = ver_text.lower() in ("verified", "true")
     confidence = getattr(finding, "confidence", None)
 
     severity_map = {
@@ -1221,11 +1281,13 @@ def finding_detail(finding: Any) -> None:
         "medium": "medium",
         "low": "low",
         "info": "info",
+        "informational": "info",
     }
     severity_kind = severity_map.get(severity.lower(), "default")
     severity_pill = pill(severity.capitalize(), severity_kind)
-    verified_pill = pill("Verified" if verified else "Unverified", "verified" if verified else "unverified")
-    confidence_pill = pill(f"Confidence: {confidence}%", "info") if confidence else ""
+    verified_kind = "verified" if is_verified else ("pending" if "partially" in ver_text.lower() else "unverified")
+    verified_pill = pill(ver_text, verified_kind)
+    confidence_pill = pill(f"Confidence: {confidence}", "info") if confidence else ""
     source_pill = pill(source, "slate")
 
     st.markdown(
@@ -1234,7 +1296,7 @@ def finding_detail(finding: Any) -> None:
             <div class="rr-finding-detail-header">
                 <div>
                     {severity_pill}
-                    <h2 class="rr-finding-detail-title">{escape(title)}</h2>
+                    <h2 class="rr-finding-detail-title" style="margin-top: var(--rr-space-2);">{escape(title)}</h2>
                 </div>
                 <div class="rr-finding-detail-badges">
                     {verified_pill}
@@ -1245,9 +1307,8 @@ def finding_detail(finding: Any) -> None:
 
             <div class="rr-finding-detail-section">
                 <div class="rr-finding-detail-section-title">Location</div>
-                <div class="rr-finding-detail-content">
-                    {escape(file_path)}
-                    {f":{line_number}" if line_number else ""}
+                <div class="rr-finding-detail-content" style="font-family: var(--rr-font-mono);">
+                    {escape(file_path)}{f" ({escape(str(line_number))})" if line_number else ""}
                 </div>
             </div>
 
@@ -1299,17 +1360,12 @@ def empty_state(
         message: Empty state message
         action: Optional dict with 'label' and 'callback' for action button
     """
-    action_html = ""
-    if action and action.get("label"):
-        action_html = f'<button class="rr-empty-state-action">{escape(action["label"])}</button>'
-
     st.markdown(
         f"""
         <div class="rr-empty-state">
             <div class="rr-empty-state-icon">📭</div>
             <h3 class="rr-empty-state-title">{escape(title)}</h3>
             <p class="rr-empty-state-message">{escape(message)}</p>
-            {action_html}
         </div>
         """,
         unsafe_allow_html=True,
@@ -1317,7 +1373,7 @@ def empty_state(
 
     # Handle action button click
     if action and action.get("callback"):
-        if st.button("", key=f"empty_action_{id(action)}", use_container_width=True):
+        if st.button(action.get("label", "Continue"), key=f"empty_action_{id(action)}", type="primary"):
             action["callback"]()
 
 

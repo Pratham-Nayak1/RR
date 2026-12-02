@@ -214,8 +214,15 @@ class BanditAnalyzer:
 
     @staticmethod
     def _environment() -> dict[str, str]:
-        allowed = {"PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "COMSPEC", "TEMP", "TMP", "LANG", "LC_ALL"}
-        return {key: value for key, value in os.environ.items() if key in allowed}
+        allowed = {"PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "COMSPEC", "TEMP", "TMP", "LANG", "LC_ALL", "PYTHONPATH"}
+        env = {key: value for key, value in os.environ.items() if key in allowed}
+        # Ensure PYTHONPATH includes user site-packages for bandit discovery
+        if "PYTHONPATH" not in env:
+            import site
+            user_site = site.getusersitepackages()
+            if user_site:
+                env["PYTHONPATH"] = user_site
+        return env
 
     def _resolve_command(self) -> tuple[list[str], tuple[str, str] | None]:
         if self.executable is not None:

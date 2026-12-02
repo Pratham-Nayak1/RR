@@ -30,7 +30,7 @@ def render_live_review_page(detail: PullRequestDetail, service=None) -> None:
 
     # Back button
     if st.button("← Back to pull requests"):
-        st.session_state.product_page = "Pull Requests"
+        st.session_state.product_page = "Analyze Changes"
         st.rerun()
 
     # Header

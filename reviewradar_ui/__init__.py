@@ -12,6 +12,7 @@ from .components import (
     section_rule,
     demo_notice,
     live_notice,
+    safe_github_url,
 )
 
 from .overview import render_overview_page
@@ -35,6 +36,7 @@ __all__ = [
     "section_rule",
     "demo_notice",
     "live_notice",
+    "safe_github_url",
     # Page renderers
     "render_overview_page",
     "render_model_performance_page",
