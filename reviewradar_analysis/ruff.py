@@ -127,7 +127,7 @@ class RuffAnalyzer:
         command, version_error = self._resolve_command()
         if version_error is not None:
             return RuffFileResult(path, version_error[0], message=version_error[1])
-        args = [*command, "check", "--isolated", "--output-format", "json", "--select", RUFF_SELECT, "--stdin-filename", path, "-"]
+        args = [*command, "check", "--output-format", "json", "--select", RUFF_SELECT, "--stdin-filename", path, "-"]
         try:
             process = subprocess.Popen(
                 args,
@@ -258,8 +258,23 @@ class RuffAnalyzer:
 
     @staticmethod
     def _environment() -> dict[str, str]:
-        allowed = {"PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "COMSPEC", "TEMP", "TMP", "LANG", "LC_ALL"}
-        return {key: value for key, value in os.environ.items() if key in allowed}
+        allowed = {"PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "COMSPEC", "TEMP", "TMP", "LANG", "LC_ALL", "PYTHONPATH"}
+        env = {key: value for key, value in os.environ.items() if key in allowed}
+        # Ensure PYTHONPATH includes user site-packages for ruff discovery
+        if "PYTHONPATH" not in env:
+            import site
+            user_site = site.getusersitepackages()
+            if user_site:
+                env["PYTHONPATH"] = user_site
+        # Ensure user Scripts directory is in PATH for ruff executable discovery
+        if sys.platform == "win32":
+            import site
+            user_scripts = os.path.join(os.path.dirname(site.getusersitepackages()), "Scripts")
+            if os.path.isdir(user_scripts):
+                current_path = env.get("PATH", "")
+                if user_scripts not in current_path:
+                    env["PATH"] = user_scripts + os.pathsep + current_path
+        return env
 
     def _resolve_command(self) -> tuple[list[str], tuple[str, str] | None]:
         if self.executable is not None:
@@ -271,7 +286,16 @@ class RuffAnalyzer:
             return [], ("ruff_unavailable", "Pinned Ruff 0.8.6 is not installed in the active Python environment.")
         if version != "0.8.6":
             return [], ("ruff_version_mismatch", f"ReviewRadar requires Ruff 0.8.6, but the active environment has Ruff {version}.")
-        return [sys.executable, "-m", "ruff"], None
+        # On Windows, prefer the ruff.exe binary in user Scripts directory to avoid PATH issues with python -m ruff
+        if sys.platform == "win32":
+            import site
+            user_site = site.getusersitepackages()
+            user_scripts = os.path.join(os.path.dirname(user_site), "Scripts")
+            ruff_exe = os.path.join(user_scripts, "ruff.exe")
+            if os.path.isfile(ruff_exe):
+                return [ruff_exe], None
+        # Fallback to 'ruff' on PATH (works with venv activation) or python -m ruff
+        return ["ruff"], None
 
 
 def analyze_pull_request(service: Any, detail: PullRequestDetail, analyzer: RuffAnalyzer | None = None) -> RuffReview:

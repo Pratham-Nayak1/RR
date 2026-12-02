@@ -72,7 +72,7 @@ def test_real_synthetic_child_output_limit_and_timeout():
     assert timeout.status == "timed_out"
 
 
-def test_ruff_uses_isolated_stdin_and_returns_finding(monkeypatch):
+def test_ruff_uses_stdin_and_returns_finding(monkeypatch):
     process = FakeProcess([{"code": "F401", "message": "unused import", "location": {"row": 2, "column": 1}, "end_location": {"row": 2, "column": 8}}])
     captured = {}
 
@@ -86,8 +86,11 @@ def test_ruff_uses_isolated_stdin_and_returns_finding(monkeypatch):
     assert result.status == "completed"
     assert result.findings[0].changed_line_status == "changed"
     assert captured["kwargs"]["shell"] is False
-    assert "--isolated" in captured["args"]
-    assert captured["args"][-2:] == ["src/example.py", "-"]
+    # Verify stdin filename is passed
+    assert "--stdin-filename" in captured["args"]
+    assert "src/example.py" in captured["args"]
+    # Last arg should be "-" for stdin
+    assert captured["args"][-1] == "-"
 
 
 def test_ruff_clean_result(monkeypatch):

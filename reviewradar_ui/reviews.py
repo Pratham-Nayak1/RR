@@ -39,7 +39,7 @@ def render_review_page(
     if pr is None:
         st.warning("Choose a pull request before opening a report.")
         if st.button("← Back to pull requests"):
-            st.session_state.product_page = "Pull Requests"
+            st.session_state.product_page = "Analyze Changes"
             st.rerun()
         return
 
@@ -47,7 +47,7 @@ def render_review_page(
 
     # Back button
     if st.button("← Back to pull requests"):
-        st.session_state.product_page = "Pull Requests"
+        st.session_state.product_page = "Analyze Changes"
         st.rerun()
 
     # Header
@@ -81,8 +81,7 @@ def render_review_page(
     st.subheader("Findings")
 
     if not review.findings:
-        # Empty state logic
-        pass
+        st.info("No findings were recorded for this review.")
     else:
         # Category grouping
         categories = ("Bug and Security", "Architecture and Maintainability", "Static Analysis")
