@@ -9,7 +9,6 @@ from .components import (
     empty_state,
     pill,
     render_page_header,
-    safe_github_url,
     section_rule,
 )
 from .mock_data import PullRequest, Repository

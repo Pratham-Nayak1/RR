@@ -22,6 +22,12 @@ class _Column:
     def __init__(self, calls):
         self.calls = calls
 
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
     def metric(self, label, value):
         self.calls.append(("metric", label, value))
 
