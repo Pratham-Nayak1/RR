@@ -87,9 +87,13 @@ def render_live_review_page(detail: PullRequestDetail, service=None) -> None:
 
         for finding in review.findings:
             location = f":{finding.start_line}" if finding.start_line else ""
-            with st.expander(f"{finding.severity} · {finding.rule} · {finding.path}{location}"):
-                st.write(finding.message)
-                st.code(finding.evidence, language="python")
+            with st.expander(
+                f"{sanitize_display_text(finding.severity)} · "
+                f"{sanitize_display_text(finding.rule)} · "
+                f"{sanitize_display_text(finding.path)}{location}"
+            ):
+                st.write(sanitize_display_text(finding.message) or "")
+                st.code(sanitize_display_text(finding.evidence) or "", language="python")
 
         # Bandit analysis
         bandit_key = f"bandit:{pr.owner}/{pr.repository}:{pr.number}:{pr.head_sha}"
@@ -112,8 +116,10 @@ def render_live_review_page(detail: PullRequestDetail, service=None) -> None:
         label = f"{changed_file.filename} · {changed_file.status} · +{changed_file.additions} / -{changed_file.deletions}"
         with st.expander(label):
             if changed_file.patch:
-                display_patch, _ = sanitize_display_patch(changed_file.patch)
+                display_patch, is_truncated = sanitize_display_patch(changed_file.patch)
                 st.code(display_patch, language="diff")
+                if is_truncated:
+                    st.warning("Diff is truncated. View full diff on GitHub for complete changes.")
 
 
 def _render_full_review_action(detail: PullRequestDetail, service: object) -> None:

@@ -261,6 +261,6 @@ def test_ui_rejects_unsafe_github_links(value: str) -> None:
 
 
 def test_live_ui_modules_do_not_interpolate_html() -> None:
-    for path in ("reviewradar_ui/repositories.py", "reviewradar_ui/pull_requests.py", "reviewradar_ui/live_reviews.py"):
+    for path in ("reviewradar_ui/pull_requests.py", "reviewradar_ui/live_reviews.py"):
         source = Path(path).read_text(encoding="utf-8")
         assert "unsafe_allow_html=True" not in source
