@@ -11,6 +11,7 @@ from typing import Any, Protocol
 import requests
 
 from .contracts import ReviewRequest
+from .retry import FailureCategory, FailureInfo, RetryConfig, with_retry
 
 
 class ProviderError(Exception):
@@ -51,7 +52,18 @@ class OpenRouterProvider:
         self.max_response_chars = max_response_chars
         self.retries = max(0, retries)
         self.session = session or requests.Session()
-        self.sleep = sleep or time.sleep
+        self.sleep = sleep or time.time
+
+        # Configure retry engine for OpenRouter
+        self._retry_config = RetryConfig(
+            max_attempts=self.retries + 1,
+            initial_delay=0.5,
+            max_delay=30.0,
+            deadline=120.0,
+            jitter=True,
+            jitter_range=0.2,
+            respect_retry_after=True,
+        )
 
     @classmethod
     def from_env(cls) -> "OpenRouterProvider":
@@ -71,7 +83,13 @@ class OpenRouterProvider:
                 {"role": "user", "content": json.dumps(_request_payload(request), ensure_ascii=False)},
             ],
         }
-        for attempt in range(self.retries + 1):
+
+        # Store the last exception for classification
+        last_exception: BaseException | None = None
+        last_response: requests.Response | None = None
+
+        def _make_request() -> dict[str, Any]:
+            nonlocal last_exception, last_response
             try:
                 response = self.session.post(
                     "https://openrouter.ai/api/v1/chat/completions",
@@ -79,33 +97,141 @@ class OpenRouterProvider:
                     json=payload,
                     timeout=self.timeout,
                 )
-            except requests.Timeout as exc:
-                if attempt < self.retries:
-                    self.sleep(0.5 * (attempt + 1))
-                    continue
-                raise ProviderTimeout("OpenRouter request timed out") from exc
-            except requests.RequestException as exc:
-                raise ProviderError("OpenRouter request failed") from exc
-            if response.status_code == 429:
-                if attempt < self.retries:
-                    self.sleep(0.5 * (attempt + 1))
-                    continue
-                raise ProviderRateLimited("OpenRouter rate limit reached")
-            if response.status_code >= 500 and attempt < self.retries:
-                self.sleep(0.5 * (attempt + 1))
-                continue
-            if response.status_code >= 400:
-                raise ProviderError("OpenRouter rejected the request")
-            if len(response.text) > self.max_response_chars:
-                raise ProviderError("OpenRouter response exceeded the configured limit")
-            try:
-                content = response.json()["choices"][0]["message"]["content"]
-            except (ValueError, KeyError, IndexError, TypeError) as exc:
-                raise ProviderError("OpenRouter returned a malformed response") from exc
-            if not isinstance(content, str) or len(content) > self.max_response_chars:
-                raise ProviderError("OpenRouter returned an invalid response body")
-            return json.loads(content)
-        raise ProviderError("OpenRouter request failed")
+                last_response = response
+
+                # Check for malformed responses
+                if len(response.text) > self.max_response_chars:
+                    raise ProviderError("OpenRouter response exceeded the configured limit")
+
+                if response.status_code == 429:
+                    raise ProviderRateLimited("OpenRouter rate limit reached")
+                if response.status_code >= 400:
+                    raise ProviderError("OpenRouter rejected the request")
+
+                try:
+                    content = response.json()["choices"][0]["message"]["content"]
+                except (ValueError, KeyError, IndexError, TypeError) as exc:
+                    raise ProviderError("OpenRouter returned a malformed response") from exc
+
+                if not isinstance(content, str) or len(content) > self.max_response_chars:
+                    raise ProviderError("OpenRouter returned an invalid response body")
+
+                return json.loads(content)
+            except BaseException as e:
+                last_exception = e
+                raise
+
+        def _classify_failure() -> FailureInfo:
+            exc = last_exception
+            response = last_response
+
+            # Handle timeout specifically
+            if isinstance(exc, requests.Timeout):
+                return FailureInfo(
+                    category=FailureCategory.TRANSIENT,
+                    original_exception=exc,
+                    message="OpenRouter request timed out",
+                    retryable=True,
+                    operation="openrouter_request",
+                    service="openrouter",
+                )
+
+            # Handle provider-specific exceptions
+            if isinstance(exc, ProviderRateLimited):
+                return FailureInfo(
+                    category=FailureCategory.TRANSIENT,
+                    original_exception=exc,
+                    http_status=429,
+                    message="Rate limited",
+                    retryable=True,
+                    operation="openrouter_request",
+                    service="openrouter",
+                )
+
+            # Check HTTP status if available (before ProviderError)
+            if response is not None:
+                status = response.status_code
+                if 500 <= status < 600:
+                    return FailureInfo(
+                        category=FailureCategory.TRANSIENT,
+                        http_status=status,
+                        message=f"Server error {status}",
+                        retryable=True,
+                        operation="openrouter_request",
+                        service="openrouter",
+                    )
+                if status == 429:
+                    return FailureInfo(
+                        category=FailureCategory.TRANSIENT,
+                        http_status=status,
+                        message="Rate limited",
+                        retryable=True,
+                        operation="openrouter_request",
+                        service="openrouter",
+                    )
+                if 400 <= status < 500:
+                    return FailureInfo(
+                        category=FailureCategory.PERMANENT,
+                        http_status=status,
+                        message=f"HTTP error {status}",
+                        retryable=False,
+                        operation="openrouter_request",
+                        service="openrouter",
+                    )
+
+            # Handle ProviderError (generic provider errors)
+            if isinstance(exc, ProviderError):
+                return FailureInfo(
+                    category=FailureCategory.PERMANENT,
+                    original_exception=exc,
+                    message=str(exc),
+                    retryable=False,
+                    operation="openrouter_request",
+                    service="openrouter",
+                )
+
+            # Handle network errors - do NOT retry (match original behavior)
+            if isinstance(exc, requests.RequestException):
+                return FailureInfo(
+                    category=FailureCategory.PERMANENT,
+                    original_exception=exc,
+                    message="Network error",
+                    retryable=False,
+                    operation="openrouter_request",
+                    service="openrouter",
+                )
+
+            return FailureInfo(
+                category=FailureCategory.TRANSIENT,
+                original_exception=exc,
+                message=str(exc)[:200] or "Request failed",
+                retryable=True,
+                operation="openrouter_request",
+                service="openrouter",
+            )
+
+        # Use retry engine
+        result = with_retry(
+            _make_request,
+            config=self._retry_config,
+            clock=time.time,
+            sleep=self.sleep,
+            failure_classifier=_classify_failure,
+        )
+
+        if not result.success:
+            # Re-raise the original exception if possible
+            if result.failure:
+                # Wrap requests.Timeout in ProviderTimeout
+                if isinstance(result.failure, requests.Timeout):
+                    raise ProviderTimeout("OpenRouter request timed out") from result.failure
+                # Wrap other requests exceptions in ProviderError
+                if isinstance(result.failure, requests.RequestException):
+                    raise ProviderError("OpenRouter request failed") from result.failure
+                raise result.failure
+            raise ProviderError("OpenRouter request failed after retries")
+
+        return result.result
 
 
 def _request_payload(request: ReviewRequest) -> dict[str, Any]:

@@ -10,3 +10,39 @@ streamlit.log
 reports/static_analysis_evaluation/
 tmp/
 ~/
+
+# Build artifacts
+*.egg-info/
+dist/
+build/
+
+# MyPy cache
+.mypy_cache/
+
+# Coverage
+htmlcov/
+.coverage
+coverage.xml
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+Thumbs.db
+
+# Large datasets (downloaded separately)
+data/external/raw/
+data/raw/*.csv
+reports/*.csv
+
+# macOS artifacts
+.DS_Store
+__MACOSX/

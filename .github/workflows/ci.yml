@@ -1,0 +1,228 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop, "feature/*", "worktree-*"]
+  pull_request:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+jobs:
+  # ===========================================================================
+  # Lint and Format
+  # ===========================================================================
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install ruff mypy bandit
+
+      - name: Check formatting
+        run: ruff format reviewradar_ai reviewradar_analysis reviewradar_evaluation reviewradar_github reviewradar_ui --check
+
+      - name: Lint
+        run: ruff check reviewradar_ai reviewradar_analysis reviewradar_evaluation reviewradar_github reviewradar_ui
+
+      - name: Type check
+        run: mypy reviewradar_ai reviewradar_analysis reviewradar_evaluation reviewradar_github reviewradar_ui
+
+      - name: Security check
+        run: bandit -r reviewradar_ai reviewradar_analysis reviewradar_evaluation reviewradar_github reviewradar_ui -c pyproject.toml
+
+  # ===========================================================================
+  # Test Suite
+  # ===========================================================================
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Install package
+        run: pip install -e .[dev]
+
+      - name: Run tests
+        run: |
+          pytest tests/ \
+            --ignore=tests/test_demo.py \
+            --ignore=tests/test_predict.py \
+            --ignore=tests/test_predict_failures.py \
+            --ignore=tests/legacy \
+            --cov=reviewradar_ai,reviewradar_analysis,reviewradar_evaluation,reviewradar_github,reviewradar_ui \
+            --cov-report=xml \
+            --cov-report=term-missing \
+            -v
+
+      - name: Upload coverage
+        uses: codecov/codecov-action@v4
+        with:
+          files: coverage.xml
+          fail_ci_if_error: false
+          verbose: true
+
+  # ===========================================================================
+  # Import Boundary Validation
+  # ===========================================================================
+
+  boundaries:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Check import boundaries
+        run: |
+          python -c "
+import ast
+import sys
+from pathlib import Path
+
+# Allowed dependencies (package -> allowed packages)
+ALLOWED_DEPENDENCIES = {
+    'reviewradar_ai': {'reviewradar_analysis', 'reviewradar_github', 'reviewradar_ui', 'reviewradar_evaluation', 'typing', 'collections', 'dataclasses', 'enum', 'hashlib', 'json', 'pathlib', 're', 'time', 'os', 'requests'},
+    'reviewradar_analysis': {'reviewradar_github', 'typing', 'collections', 'dataclasses', 'enum', 'hashlib', 'json', 'pathlib', 're', 'subprocess', 'sys', 'tempfile', 'time', 'os', 'requests'},
+    'reviewradar_evaluation': {'reviewradar_ai', 'reviewradar_analysis', 'typing', 'collections', 'dataclasses', 'enum', 'hashlib', 'json', 'pathlib', 're', 'time', 'os', 'requests'},
+    'reviewradar_github': set(),  # Leaf package - no internal dependencies
+    'reviewradar_ui': {'reviewradar_github', 'reviewradar_ai', 'reviewradar_analysis', 'reviewradar_evaluation', 'typing', 'collections', 'dataclasses', 'enum', 'hashlib', 'json', 'pathlib', 're', 'time', 'os', 'requests', 'streamlit', 'pandas', 'plotly'},
+}
+
+errors = []
+
+def check_imports(file_path, allowed_packages):
+    source = file_path.read_text()
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import) or isinstance(node, ast.ImportFrom):
+            if isinstance(node, ast.Import):
+                module = node.names[0].name.split('.')[0] if node.names else ''
+            else:
+                module = node.module.split('.')[0] if node.module else ''
+
+            if module.startswith('reviewradar_') and module not in allowed_packages and module not in ['typing', 'collections.abc']:
+                errors.append(f'{file_path}: imports {module} which is not in allowed list')
+
+for package in ['reviewradar_ai', 'reviewradar_analysis', 'reviewradar_evaluation', 'reviewradar_github', 'reviewradar_ui']:
+    for file_path in Path('.').rglob(f'{package.replace(\"reviewradar_\", \"reviewradar_\")}/*.py'):
+        if 'legacy' in str(file_path) or '__pycache__' in str(file_path):
+            continue
+        check_imports(file_path, ALLOWED_DEPENDENCIES.get(package, set()))
+
+if errors:
+    for e in errors:
+        print(f'ERROR: {e}')
+    sys.exit(1)
+
+print('✅ All import boundary checks passed')
+"
+
+  # ===========================================================================
+  # Documentation Validation
+  # ===========================================================================
+
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate documentation structure
+        run: |
+          # Check that key documentation exists
+          test -f AGENTS.md && echo "✅ AGENTS.md exists" || (echo "❌ AGENTS.md missing"; exit 1)
+          test -f CONTRIBUTING.md && echo "✅ CONTRIBUTING.md exists" || (echo "❌ CONTRIBUTING.md missing"; exit 1)
+          test -f README.md && echo "✅ README.md exists" || (echo "❌ README.md missing"; exit 1)
+          test -f ARCHITECTURE.md && echo "✅ ARCHITECTURE.md exists" || (echo "❌ ARCHITECTURE.md missing"; exit 1)
+          test -d docs/adr && echo "✅ docs/adr exists" || (echo "❌ docs/adr missing"; exit 1)
+          test -d .claude/skills && echo "✅ .claude/skills exists" || (echo "❌ .claude/skills missing"; exit 1)
+          test -d .claude/rules && echo "✅ .claude/rules exists" || (echo "❌ .claude/rules missing"; exit 1)
+          test -d plans && echo "✅ plans exists" || (echo "❌ plans missing"; exit 1)
+          test -f pyproject.toml && echo "✅ pyproject.toml exists" || (echo "❌ pyproject.toml missing"; exit 1)
+          test -f Makefile && echo "✅ Makefile exists" || (echo "❌ Makefile missing"; exit 1)
+
+  # ===========================================================================
+  # Release Check (for tags)
+  # ===========================================================================
+
+  release:
+    needs: [lint, test, boundaries]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify release
+        run: |
+          echo "Release verification passed"
+          echo "Version: ${{ github.ref_name }}"
+
+  # ===========================================================================
+  # Summary
+  # ===========================================================================
+
+  summary:
+    needs: [lint, test, boundaries, docs]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+      - name: Create summary
+        run: |
+          echo "## CI Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          if [[ "${{ needs.lint.result }}" == "success" ]]; then
+            echo "✅ Lint: Passed" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "❌ Lint: Failed (${{ needs.lint.result }})" >> $GITHUB_STEP_SUMMARY
+          fi
+          if [[ "${{ needs.test.result }}" == "success" ]]; then
+            echo "✅ Tests: Passed" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "❌ Tests: Failed (${{ needs.test.result }})" >> $GITHUB_STEP_SUMMARY
+          fi
+          if [[ "${{ needs.boundaries.result }}" == "success" ]]; then
+            echo "✅ Boundaries: Passed" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "❌ Boundaries: Failed (${{ needs.boundaries.result }})" >> $GITHUB_STEP_SUMMARY
+          fi
+          if [[ "${{ needs.docs.result }}" == "success" ]]; then
+            echo "✅ Documentation: Passed" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "❌ Documentation: Failed (${{ needs.docs.result }})" >> $GITHUB_STEP_SUMMARY
+          fi

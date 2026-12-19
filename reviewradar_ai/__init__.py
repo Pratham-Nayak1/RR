@@ -32,6 +32,17 @@ from .contracts import (
 )
 from .orchestration import ReviewOrchestrator, ReviewResult, StageResult
 from .provider import FakeProvider, OpenRouterProvider, ProviderError, ProviderRateLimited, ProviderTimeout
+from .retry import (
+    FailureCategory,
+    FailureInfo,
+    RetryConfig,
+    RetryEvent,
+    RetryResult,
+    RetryState,
+    calculate_backoff,
+    classify_failure,
+    with_retry,
+)
 from .reviewers import ArchitectureReviewer, BugSecurityReviewer
 from .verification import verify_response
 
@@ -44,11 +55,17 @@ __all__ = [
     "ContextLimits",
     "FakeProvider",
     "OpenRouterProvider",
+    "FailureCategory",
+    "FailureInfo",
     "Finding",
     "FindingVerification",
     "ProviderError",
     "ProviderRateLimited",
     "ProviderTimeout",
+    "RetryConfig",
+    "RetryEvent",
+    "RetryResult",
+    "RetryState",
     "ReviewOrchestrator",
     "ReviewResult",
     "ReviewRequest",
@@ -59,6 +76,8 @@ __all__ = [
     "SnapshotIdentity",
     "VerificationStatus",
     "aggregate_reviews",
+    "calculate_backoff",
+    "classify_failure",
     "AbstentionJudgment",
     "AdjudicationRecord",
     "Annotation",
@@ -90,4 +109,5 @@ __all__ = [
     "verify_response",
     "run_dry_run",
     "write_dry_run_report",
+    "with_retry",
 ]
